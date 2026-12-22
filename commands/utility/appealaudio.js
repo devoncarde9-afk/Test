@@ -1,5 +1,5 @@
 const { SlashCommandBuilder, EmbedBuilder } = require('discord.js');
-const { getAssetStatus } = require('../roblox');
+const { getAssetStatus } = require('./roblox');
 const { logAppeal, getAppealsForAsset } = require('../reportStore');
 
 // Roblox doesn't expose a public Open Cloud endpoint for moderation
