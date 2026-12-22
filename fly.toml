@@ -7,3 +7,6 @@ primary_region = "iad"
 
 [processes]
   app = "python bot.py"
+[http_service]
+  auto_stop_machines = true
+  auto_start_machines = true
