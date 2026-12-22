@@ -1,6 +1,6 @@
 const { SlashCommandBuilder, EmbedBuilder } = require('discord.js');
 const { getAssetStatus } = require('./roblox');
-const { logAppeal, getAppealsForAsset } = require('./reportStore');
+const { logReport, getReportsForAsset } = require('./reportStore');
 
 module.exports = {
   data: new SlashCommandBuilder()
