@@ -1,134 +1,133 @@
-const {InteractionContextType, SlashCommandBuilder, AttachmentBuilder} = require('discord.js');
-const {execFile} = require('child_process');
-const {promisify} = require('util');
-const fs = require('fs');
-const path = require('path');
+// roblox.js — Roblox Open Cloud Assets API helpers
+// Docs: https://create.roblox.com/docs/cloud/guides/usage-assets
+//       https://create.roblox.com/docs/reference/cloud/assets/v1
 
-const execFilePromise = promisify(execFile);
+const ROBLOX_ASSETS_BASE = 'https://apis.roblox.com/assets/v1';
 
-function getLoudness(filePath) {
-    return new Promise(function(resolve, reject) {
-        execFilePromise("ffmpeg", ["-i", filePath, "-af", "ebur128=peak=true", "-f", "null", "-"], (_, __, stderr) => {
-            console.log(stderr)
-            if (!stderr) return reject(new Error("no output from ffmpeg ???"));
+function apiKeyHeaders() {
+  if (!process.env.ROBLOX_API_KEY) {
+    throw new Error('ROBLOX_API_KEY is not set in your environment');
+  }
+  return { 'x-api-key': process.env.ROBLOX_API_KEY };
+}
 
-            resolve({
-                lufs: parseFloat(stderr.match(/Integrated loudness[\s\S]*?I:\s+([-\d.]+) LUFS/)?.[1]),
-                peak: parseFloat(stderr.match(/Peak:\s+([-\d.]+) dBFS/)?.[1]),
-            });
-        });
+function guessContentType(fileName) {
+  const ext = fileName.split('.').pop().toLowerCase();
+  return (
+    {
+      mp3: 'audio/mpeg',
+      ogg: 'audio/ogg',
+      wav: 'audio/wav',
+      flac: 'audio/flac',
+    }[ext] ?? 'audio/mpeg'
+  );
+}
+
+/**
+ * Uploads an audio file to Roblox via Open Cloud and polls the create-asset
+ * operation until it finishes (this just means "processing done", NOT that
+ * moderation has finished — audio moderation can take much longer. Use
+ * getAssetStatus() later to check the final moderation result).
+ *
+ * @param {Buffer} fileBuffer   raw audio bytes
+ * @param {string} fileName     original filename (used for content-type + extension)
+ * @param {string} displayName  Roblox asset display name
+ * @param {string} [description]
+ * @returns {Promise<{assetId: string, moderationState: string, raw: object}>}
+ */
+async function uploadAudioAsset(fileBuffer, fileName, displayName, description = '') {
+  const contentType = guessContentType(fileName);
+
+  const requestPayload = {
+    assetType: 'Audio',
+    displayName,
+    description,
+    creationContext: {
+      creator: {
+        // Use groupId instead of userId here if you want this uploaded to a group.
+        userId: process.env.ROBLOX_CREATOR_USER_ID,
+      },
+    },
+  };
+
+  const form = new FormData();
+  form.append('request', JSON.stringify(requestPayload));
+  form.append('fileContent', new Blob([fileBuffer], { type: contentType }), fileName);
+
+  const createRes = await fetch(`${ROBLOX_ASSETS_BASE}/assets`, {
+    method: 'POST',
+    headers: apiKeyHeaders(),
+    body: form,
+  });
+
+  const createBody = await createRes.json().catch(() => null);
+  if (!createRes.ok) {
+    throw new Error(`Roblox create-asset failed (${createRes.status}): ${JSON.stringify(createBody)}`);
+  }
+
+  // createBody.path looks like "operations/1234567890123456789"
+  const operationId = createBody.path.split('/').pop();
+  const operation = await pollOperation(operationId);
+
+  if (operation.error) {
+    throw new Error(`Roblox asset upload failed: ${JSON.stringify(operation.error)}`);
+  }
+  if (!operation.done) {
+    throw new Error(
+      `Roblox is still processing this upload (operation ${operationId} not done yet) — ` +
+        `the asset ID isn't known yet, try re-checking in a bit.`
+    );
+  }
+
+  const assetPath = operation.response.path; // "assets/2205400862"
+  const assetId = operation.response.assetId ?? assetPath.split('/').pop();
+  const moderationState = operation.response.moderationResult?.moderationState ?? 'UNKNOWN';
+
+  return { assetId, moderationState, raw: operation };
+}
+
+/**
+ * Polls GET /v1/operations/{operationId} until done, or until timeoutMs elapses.
+ * Returns whatever the last poll returned (caller should check body.done).
+ */
+async function pollOperation(operationId, { intervalMs = 2000, timeoutMs = 60000 } = {}) {
+  const start = Date.now();
+
+  // eslint-disable-next-line no-constant-condition
+  while (true) {
+    const res = await fetch(`${ROBLOX_ASSETS_BASE}/operations/${operationId}`, {
+      headers: apiKeyHeaders(),
     });
-}
-
-module.exports = {
-    data: new SlashCommandBuilder()
-        .setName('roblox')
-        .setDescription('roblox audio compression simulation to test audio files and their results in the future.')
-        .addAttachmentOption((option) => 
-            option.setName('file')
-                .setDescription('annihilate him')
-                .setRequired(true)
-        )
-        .addNumberOption((option) =>
-			option.setName('quality')
-				.setDescription('the quality of the ogg so u can test compression and stuff')
-				.setRequired(false)
-		)
-        .setContexts([InteractionContextType.Guild, InteractionContextType.PrivateChannel, InteractionContextType.BotDM]),
-    
-    async execute(interaction) {
-        await interaction.deferReply();
-
-        const attachment = interaction.options.getAttachment('file');
-        const tempDir = path.join(__dirname, '..', 'temp');
-        if (!fs.existsSync(tempDir)) {
-            fs.mkdirSync(tempDir, { recursive: true });
-        }
-
-        const timestamp = Date.now();
-        const originalExt = path.extname(attachment.name) || `.mp3`;
-        const inputPath = path.join(tempDir, `input_${timestamp}${originalExt}`);
-        const firstPassPath = path.join(tempDir, `roblox_pass1_${timestamp}.ogg`);
-        const secondPassPath = path.join(tempDir, `roblox_pass2_${timestamp}.ogg`);
-        const waveformPath = path.join(tempDir, `waveform_roblox_${timestamp}.png`);
-
-        const quality = interaction.options.getNumber('quality') ?? 0.5;
-
-        try {
-            await interaction.editReply('downloading file...');
-            const response = await fetch(attachment.url);
-            const buffer = await response.arrayBuffer();
-            fs.writeFileSync(inputPath, Buffer.from(buffer));
-
-            await interaction.editReply('first compression pass...');
-            await execFilePromise("ffmpeg", [
-                "-i", inputPath,
-				"-af", "aformat=sample_fmts=s16",
-                "-c:a", "libvorbis",
-                "-q:a", quality,
-                "-y",
-                firstPassPath
-            ]);
-
-            await interaction.editReply('second compression pass... (ty kaid)');
-            await execFilePromise("ffmpeg", [
-                "-i", firstPassPath,
-                "-c:a", "libvorbis",
-                "-q:a", quality,
-                "-y",
-                secondPassPath
-            ]);
-
-            await interaction.editReply('analyzing file...');
-            const [probeResult, loudness] = await Promise.all([
-                execFilePromise("ffprobe", ["-v", "quiet", "-print_format", "json", "-show_format", "-show_streams", secondPassPath]),
-                getLoudness(secondPassPath),
-            ]);
-
-            const data = JSON.parse(probeResult.stdout);
-            const fmt = data.format;
-            const stream = data.streams.find(s => s.codec_type === "audio");
-
-            const waveformSize = "1920x660";
-
-            const peakColor = "3232C8"
-            const rmsColor = "6464DC"
-            await execFilePromise("ffmpeg", [
-                "-i", secondPassPath,
-                "-filter_complex", `[0:a]showwavespic=s=${waveformSize}:colors=${peakColor}:filter=peak:split_channels=1[peaks];[0:a]showwavespic=s=${waveformSize}:colors=${rmsColor}:filter=average:split_channels=1[rms];[peaks][rms]overlay`,
-                "-update", "1", waveformPath
-            ]);
-
-            const duration = parseFloat(fmt.duration);
-            const minutes = Math.floor(duration / 60);
-            const seconds = Math.floor(duration % 60);
-
-            await interaction.editReply({
-                content:
-                    `processed \`${attachment.name}\`\n` +
-                    `duration: ${minutes}:${seconds.toString().padStart(2, "0")}\n` +
-                    `bitrate: ${Math.round(fmt.bit_rate / 1000)} kbps\n` +
-                    `sample rate: ${stream.sample_rate}hz\n` +
-                    `integrated: ${loudness.lufs} LUFS\n` +
-                    `peak: ${loudness.peak} dBFS`,
-                files: [
-                    new AttachmentBuilder(waveformPath, { name: "waveform.png" }),
-                    new AttachmentBuilder(secondPassPath, { name: `${attachment.name.replace(/\.[^/.]+$/, "")}.ogg` })
-                ]
-            });
-
-            fs.unlinkSync(inputPath);
-            fs.unlinkSync(firstPassPath);
-            fs.unlinkSync(secondPassPath);
-            fs.unlinkSync(waveformPath);
-
-        } catch (error) {
-            console.error("Roblox processing failed:", error);
-            await interaction.editReply(`Error processing file: ${error.message}`);
-            
-            [inputPath, firstPassPath, secondPassPath, waveformPath].forEach(file => {
-                if (fs.existsSync(file)) fs.unlinkSync(file);
-            });
-        }
+    const body = await res.json().catch(() => null);
+    if (!res.ok) {
+      throw new Error(`Roblox get-operation failed (${res.status}): ${JSON.stringify(body)}`);
     }
+    if (body.done) return body;
+    if (Date.now() - start > timeoutMs) return body; // give up for now, not an error
+    await new Promise((r) => setTimeout(r, intervalMs));
+  }
 }
+
+/**
+ * Fetches a single asset's current metadata/moderation status.
+ * This is what /monotoraudioid should call with an existing asset ID.
+ * @param {string} assetId
+ */
+async function getAssetStatus(assetId) {
+  const res = await fetch(`${ROBLOX_ASSETS_BASE}/assets/${assetId}`, {
+    headers: apiKeyHeaders(),
+  });
+  const body = await res.json().catch(() => null);
+  if (!res.ok) {
+    throw new Error(`Roblox get-asset failed (${res.status}): ${JSON.stringify(body)}`);
+  }
+  return {
+    assetId,
+    displayName: body.displayName,
+    moderationState: body.moderationResult?.moderationState ?? 'UNKNOWN',
+    state: body.state,
+    raw: body,
+  };
+}
+
+module.exports = { uploadAudioAsset, getAssetStatus, pollOperation };
