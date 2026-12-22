@@ -1,5 +1,5 @@
 const { SlashCommandBuilder, EmbedBuilder } = require('discord.js');
-const { getAssetStatus } = require('./roblox');
+const { uploadAudioAsset } = require('./roblox');
 
 const VALID_EXTENSIONS = ['mp3', 'ogg', 'wav', 'flac'];
 
