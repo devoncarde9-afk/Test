@@ -1,7 +1,7 @@
 
 
 app = "test-pmop7a"
-primary_region = "yyz"
+primary_region = "iad"
 
 [build]
 
