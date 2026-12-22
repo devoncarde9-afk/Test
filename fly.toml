@@ -1,0 +1,12 @@
+app = "test-pmop7a"
+primary_region = "iad"
+
+[build]
+
+[processes]
+  app = "node index.js"
+
+[[vm]]
+  cpu_kind = "shared"
+  cpus = 1
+  memory_mb = 512
