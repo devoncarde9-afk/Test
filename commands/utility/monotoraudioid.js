@@ -1,5 +1,5 @@
 const { SlashCommandBuilder, EmbedBuilder } = require('discord.js');
-const { getAssetStatus } = require('../roblox');
+const { getAssetStatus } = require('./roblox');
 
 // Known values per Roblox's docs/examples. If Roblox adds more states this
 // just falls back to printing the raw string, so nothing breaks.
