@@ -27,7 +27,8 @@ module.exports = {
     try {
       const status = await getAssetStatus(assetId);
 
-      if (status.moderationState !== 'MODERATION_STATE_REJECTED') {
+      const state = (status.moderationState || '').toUpperCase();
+if (!state.includes('REJECT')) {
         await interaction.editReply(
           `Asset \`${assetId}\` is currently **${status.moderationState}**, not Rejected — ` +
             `an appeal only makes sense once something's actually been rejected. ` +
