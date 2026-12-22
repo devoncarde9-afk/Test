@@ -38,7 +38,10 @@ for (const filePath of commandFilePaths) {
 	}
 }
 
-const rest = new REST().setToken(token);
+const data = await rest.put(
+    Routes.applicationGuildCommands(clientId, guildId),
+    { body: commands }
+);
 
 (async () => {
 	try {
