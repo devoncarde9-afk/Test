@@ -1,7 +1,12 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { Client, Collection, Events, GatewayIntentBits, MessageFlags, REST, Routes } = require('discord.js');
-const { clientId, guildId, token } = require('./config.json');
+const { clientId, guildId } = require('./config.json');
+const token = process.env.DISCORD_TOKEN;
+
+if (!token) {
+    throw new Error('DISCORD_TOKEN is missing from Fly.io secrets!');
+}
 
 // deploy
 
