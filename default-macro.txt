@@ -1,0 +1,11 @@
+Duplicate:
+Normalize:ApplyGain="1" PeakLevel="-0.3" RemoveDcOffset="1" StereoIndependent="0"
+Compressor:AttackTime="2.5" NoiseFloor="-20" Normalize="1" Ratio="10" ReleaseTime="7.6" Threshold="-60" UsePeak="1"
+Sc4:Attack_time_(ms)="400" Knee_radius_(dB)="10" Makeup_gain_(dB)="28" Ratio_(1_n)="10" Release_time_(ms)="39" RMS_peak="0.44999999" Threshold_level_(dB)="-30"
+Limiter:gain-L="10" gain-R="10" hold="10" makeup="No" thresh="-1" type="HardLimit"
+Invert:Use_Preset="<Factory Defaults>"
+Compressor:AttackTime="2.58" NoiseFloor="-20" Normalize="1" Ratio="10" ReleaseTime="7.7" Threshold="-60" UsePeak="1"
+Reverb:Delay="22" DryGain="0" HfDamping="99" Reverberance="30" RoomSize="75" StereoWidth="70" ToneHigh="50" ToneLow="70" WetGain="-12" WetOnly="0"
+MixAndRender:
+Amplify:Ratio="1.17"
+BassAndTreble:Bass="-4" Gain="13" Link_Sliders="0" Treble="16"
