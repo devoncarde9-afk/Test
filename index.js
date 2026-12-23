@@ -64,10 +64,10 @@ const rest = new REST({ version: '10' }).setToken(token);
 async function deployCommands() {
     try {
         console.log(`Started refreshing ${commands.length} slash commands.`);
-
-        const data = await rest.put(
-            Routes.applicationGuildCommands(clientId, guildId),
-            { body: commands }
+const data = await rest.put(
+    Routes.applicationCommands(clientId),
+    { body: commands }
+);
         );
 
         console.log(`Successfully registered ${data.length} slash commands.`);
