@@ -11,6 +11,25 @@ const permcmds = ['whitelist']
 module.exports = {
 	name: Events.InteractionCreate,
 	async execute(interaction) {
+		// --- refresh button for roblox asset status embeds ---
+		if (interaction.isButton() && interaction.customId.startsWith('refreshasset:')) {
+			const { getAssetStatus } = require('../commands/utility/roblox');
+			const { buildAssetStatusEmbed, buildRefreshRow } = require('../commands/utility/embeds');
+
+			const assetId = interaction.customId.split(':')[1];
+			await interaction.deferUpdate();
+			try {
+				const status = await getAssetStatus(assetId);
+				await interaction.editReply({
+					embeds: [buildAssetStatusEmbed(status)],
+					components: [buildRefreshRow(assetId)],
+				});
+			} catch (err) {
+				await interaction.followUp({ content: `Refresh failed: ${err.message}`, flags: MessageFlags.Ephemeral });
+			}
+			return;
+		}
+
 		if (!interaction.isChatInputCommand()) return;
 		
 		const command = interaction.client.commands.get(interaction.commandName);
