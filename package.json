@@ -3,7 +3,7 @@
   "dependencies": {
     "discord.js": "^14.25.1",
     "dotenv": "^17.3.1",
-    "systeminformation": "^5.31.1"
+    "systeminformation": "^5.31.1",
     "ffmpeg-static": "^5.2.0"
   }
 }
